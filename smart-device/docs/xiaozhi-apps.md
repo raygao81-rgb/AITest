@@ -73,7 +73,7 @@
 | `vol` / `vol set N` / `vol +10` / `vol -10` | 音量（要在音量应用界面） |
 | `scan` / `list` / `open N` / `manual` / `fld ssid\|pass` / `type 文字` | WiFi 扫描、列表、输入 |
 | `key shift\|bs\|layer\|space\|ok` / `show` / `hide` / `connect` / `forget N` / `saved` / `back` | 软键盘按键和连接 |
-| `s` | 自检共 41 项（宿主 10 + 音量 9 + WiFi 22），结束恢复原音量并关掉应用层 |
+| `s` | 自检共 40 项（宿主 8 + 音量 10 + WiFi 22），结束恢复原音量并关掉应用层 |
 | `shot` | 当前屏幕截图，JPG 以 base64 放在 `[SHOT] begin … end` 之间 |
 | `tree` | 应用层的 LVGL 对象树（坐标、标志、文字），排查「屏幕到底画了什么」 |
 
