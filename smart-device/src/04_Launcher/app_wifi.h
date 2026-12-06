@@ -90,7 +90,6 @@ class WifiApp : public App {
   bool blinkOn = true;
   int pressedR = -1, pressedI = -1;
   bool backPressed = false;
-  int lastAlt = 1;    // 在字母层按「123」时回到上次用过的符号层
 
   // 断电记忆
   bool prefsOk = false;

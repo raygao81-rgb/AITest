@@ -520,10 +520,9 @@ void WifiApp::applyKey(int r, int i) {
     case K_SHIFT: shift = !shift; break;
     case K_BS: backspace(); break;
     case K_ALT:
-      if (layer == 0) layer = lastAlt;
-      else if (layer == 1) layer = 2;
-      else layer = 0;
-      if (layer != 0) lastAlt = layer;
+      // 固定顺序循环：字母(0) → 数字(1) → 符号(2) → 字母。键上写的就是下一层的名字。
+      // 不能用"回到上次用过的层"：进过符号层后数字层就再也回不去。
+      layer = (layer + 1) % 3;
       shift = false;
       break;
     case K_OK: okPress(); break;
@@ -558,7 +557,8 @@ bool WifiApp::typeString(const String &text) {
     for (int guard = 0; layer != L && guard < 4; guard++) tapKey(3, 0);  // 切到那一层
     if (layer != L) { all = false; continue; }
     if (c >= 'A' && c <= 'Z' && !shift) tapKey(2, 0);  // 先按 shift
-    tapKey(R, I);
+    // 第三行最左边是大写键，字符键从下标 1 开始，其余行下标就是字符位置
+    tapKey(R, R == 2 ? I + 1 : I);
   }
   return all;
 }
@@ -684,7 +684,13 @@ void WifiApp::selfTest() {
   String keepSsid = savedSsid, keepPass = savedPass;
 
   // 先把后台事务停下来
-  if (scanning) { WiFi.scanDelete(); scanning = false; }
+  if (scanning) {
+    // 等进入应用时发起的后台扫描跑完再发新扫描；强行打断后立刻扫描会直接返回 0 个网络
+    uint32_t tw = millis();
+    while (WiFi.scanComplete() < 0 && millis() - tw < 10000) delay(20);
+    WiFi.scanDelete();
+    scanning = false;
+  }
   autoConn = false;
   if (cstate == C_CONNECTING) WiFi.disconnect();
   cstate = C_IDLE;
@@ -694,9 +700,15 @@ void WifiApp::selfTest() {
   Serial.printf("       mac=%s\n", WiFi.macAddress().c_str());
   check(gKeyCount[0][0] == 10 && gKeyCount[0][1] == 9 && gKeyCount[0][2] == 9 && gKeyCount[0][3] == 5, "keyboard layout built (10/9/9 + shift+bs, 5)");
 
-  // 1. 同步扫描一次
+  // 1. 同步扫描一次（偶尔会瞬间返回 0，这种情况下等一下再扫一次）
   uint32_t t0 = millis();
   int n = WiFi.scanNetworks(false, true);
+  if (n <= 0) {
+    Serial.printf("       scan returned %d in %lu ms, retrying\n", n, (unsigned long)(millis() - t0));
+    WiFi.scanDelete();
+    delay(500);
+    n = WiFi.scanNetworks(false, true);
+  }
   Serial.printf("       sync scan returned %d in %lu ms\n", n, (unsigned long)(millis() - t0));
   collectScan(max(n, 0));
   check(n > 0, "scan returns networks");
@@ -729,17 +741,28 @@ void WifiApp::selfTest() {
   touchUp();
   check(view == V_ENTRY && !fromList && fieldSsid.isEmpty() && !activeIsPass, "manual button opens empty entry screen");
 
-  // 3. 软键盘：所有可打印 ASCII 字符都要能靠"点按键"敲出来
+  // 3. 软键盘：所有可打印 ASCII 字符都要能靠"点按键"敲出来。
+  // 输入框上限 64 字，所以分三段敲，每段都和期望逐字比对。
   String expect = "";
   for (int c = 33; c < 127; c++) expect += (char)c;
   expect += ' ';
-  fieldSsid = "";
-  fieldPass = "";
-  activeIsPass = false;
-  bool all = typeString(expect);
+  bool all = true;
+  String gotAll = "";
+  const int CHUNK = 32;
+  for (unsigned start = 0; start < expect.length(); start += CHUNK) {
+    String part = expect.substring(start, min((unsigned)(start + CHUNK), expect.length()));
+    fieldSsid = "";
+    all = typeString(part) && all;
+    gotAll += fieldSsid;
+  }
   check(all, "typeString found a key for every printable ASCII char");
-  check(fieldSsid == expect, "all 95 printable ASCII chars typed correctly through key hit-testing");
-  if (fieldSsid != expect) Serial.printf("       got %d chars, expected %d\n", fieldSsid.length(), expect.length());
+  check(gotAll == expect, "all 95 printable ASCII chars typed correctly through key hit-testing");
+  if (gotAll != expect) {
+    int at = 0;
+    while (at < (int)gotAll.length() && at < (int)expect.length() && gotAll[at] == expect[at]) at++;
+    Serial.printf("       got %d chars, expected %d, first difference at %d\n", gotAll.length(), expect.length(), at);
+  }
+  fieldSsid = "";
 
   // 退格清空
   while (!fieldSsid.isEmpty()) tapKey(2, gKeyCount[layer][2] - 1);
@@ -753,12 +776,20 @@ void WifiApp::selfTest() {
   tapKey(1, 0);  // a
   check(fieldSsid == "Aa" && !shift, "shift gives one uppercase letter then releases");
 
-  // 三层切换能转回字母层
-  int l0 = layer;
+  // 切换键固定循环：字母 → 数字 → 符号 → 字母，任何一层都回得去
+  while (layer != 0) tapKey(3, 0);
   tapKey(3, 0);
+  bool cyc1 = layer == 1;
   tapKey(3, 0);
+  bool cyc2 = layer == 2;
   tapKey(3, 0);
-  check(layer == l0, "layer key cycles back to the letters layer");
+  check(cyc1 && cyc2 && layer == 0, "layer key cycles letters -> numbers -> symbols -> letters");
+  tapKey(3, 0);
+  tapKey(3, 0);  // 数字 → 符号
+  check(layer == 2, "symbols layer reachable from numbers");
+  tapKey(3, 0);  // 符号 → 字母
+  tapKey(3, 0);  // 字母 → 数字
+  check(layer == 1, "numbers layer still reachable from letters after visiting symbols");
 
   // 长度上限
   fieldSsid = "";

@@ -283,6 +283,7 @@ void VolumeApp::selfTest() {
   check(volume == 100, "slider right end -> 100");
   touchDown(470, SL_Y); touchUp();
   check(volume == 100, "slider past right end stays 100");
+  touchDown(SL_X0, sy); touchUp();  // 先回到 0，再点滑条左端以外
   touchDown(10, SL_Y); touchUp();
   check(volume == 0, "slider past left end stays 0");
 
