@@ -11,7 +11,9 @@ CLI="/d/Arduino/cli/arduino-cli.exe"
 CFG="D:/Arduino/arduino-cli.yaml"
 # CDCOnBoot=cdc 必须开启：否则 Serial 被映射到 UART0 排针引脚，USB 口收不到任何输出
 # PSRAM=opi：本板为 ESP32-S3R8，叠封 8MB 八线 PSRAM；FlashSize=16M 与板载 16MB Flash 一致
-FQBN="esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=default,DFUOnBoot=default,UploadMode=default,CPUFreq=240,FlashMode=qio,FlashSize=16M,PartitionScheme=default,DebugLevel=none,PSRAM=opi,LoopCore=1,EventsCore=1,EraseFlash=none,JTAGAdapter=default,ZigbeeMode=default"
+# PartitionScheme：默认 default（应用区 1.25MB）。带 WiFi 的程序放不下时用环境变量换成 huge_app（应用区 3MB）：
+#   PARTITION=huge_app bash tools/build-and-flash.sh 04_Launcher COM3
+FQBN="esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=default,DFUOnBoot=default,UploadMode=default,CPUFreq=240,FlashMode=qio,FlashSize=16M,PartitionScheme=${PARTITION:-default},DebugLevel=none,PSRAM=opi,LoopCore=1,EventsCore=1,EraseFlash=none,JTAGAdapter=default,ZigbeeMode=default"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SKETCH_PATH="$(cygpath -m "$ROOT/src/$SKETCH")"
 BUILD_PATH="D:/Arduino/build/$SKETCH"

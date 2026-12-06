@@ -29,6 +29,9 @@
 **新程序（2026-12-06 14:20 写好）**：`03_VolumeControl` 音量调节，屏幕上点按钮或滑条调音量，详见 `docs/volume-app.md`。
 烧它会换下小智；小智的 Wi-Fi 和绑定已备份，`bash tools/restore-xiaozhi.sh COM3` 可原样换回。
 
+**最新（2026-12-06 14:55 写好，待烧写）**：`04_Launcher` 应用主界面 —— 开机是主界面，两个入口：**音量**、**WiFi**（搜索、软键盘输密码、连接），
+每个应用右上角有回主界面的按钮。详见 `docs/launcher-apps.md`。
+
 之前自己写过两个程序：`01_HelloWorld`（官方示例，5 秒后满屏随机彩字是它的"正常现象"，看着像花屏但不是坏了）、
 `02_DogAvatar`（卡通狗头像，按用户头像生成，保留了丸子头、玳瑁圆框眼镜、黑色高领三个特征）。
 开发工具用的是 **Arduino**，全部装在 `D:\Arduino`（没占 C 盘），详见 `docs/arduino-setup.md`。
@@ -41,6 +44,7 @@
 - `tools/png-to-rgb565.py` —— 图片转屏幕格式（一般不用手动跑，烧写脚本会自动调用）
 - `docs/voice-assistant.md` —— 语音对话：配网、激活、换回方法、常见问题
 - `docs/volume-app.md` —— 音量调节程序：怎么用、串口命令、换回小智的方法
+- `docs/launcher-apps.md` —— 应用主界面（音量 + WiFi 入口）：怎么用、软键盘、串口命令、程序结构
 - `tools/restore-xiaozhi.sh` —— 把板子恢复成小智 + 狗头表情 + 原 Wi-Fi/绑定
 - `docs/display-notes.md` —— 屏幕显示要点：怎么画才不出错、怎么放图片、花屏怎么判断
 - `docs/arduino-setup.md` —— Arduino 环境说明：装了什么、在哪、怎么用、踩过的坑

@@ -1,0 +1,8 @@
+# Glyph sets for 04_Launcher, consumed by tools/text-to-bitmap.py (--spec-file).
+# Format of each line: NAME:PIXELS:WEIGHT:CHARS   ("@ascii" = every printable ASCII character)
+# ui16: list rows, status lines, small labels.  ui22: keyboard keys and input fields.
+# ui24: screen titles.  ui96: big volume number.
+ui16:17:500:@ascii应用音量静点按钮或滑条调未连接正在搜索已到没有找到网络手动输入显示隐藏密码名称添加成功失败请检查确定空格上下滑动查看更多…，
+ui22:22:600:@ascii确定
+ui24:24:700:应用音量WiFi连接网络手动添加
+ui96:96:700:0123456789%
