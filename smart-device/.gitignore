@@ -11,3 +11,7 @@ Thumbs.db
 
 # 固件整片备份（16MB 二进制，仅本地留存，不进版本库）
 firmware-backup/
+
+# 由 tools/png-to-rgb565.py 从 images/*.png 自动生成的图片数据
+src/*/img_*.c
+src/*/img_*.h

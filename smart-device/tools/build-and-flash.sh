@@ -18,6 +18,18 @@ BUILD_PATH="D:/Arduino/build/$SKETCH"
 
 mkdir -p "$BUILD_PATH"
 
+# 程序目录下若有 images/*.png，先转换成屏幕用的 img_<名字>.c/.h（转换结果不进版本库）
+# 可用环境变量 IMG_OPTS 传转换参数，例如 IMG_OPTS="--margin 12"（四周留白，适配圆角屏）
+IMGDIR="$ROOT/src/$SKETCH/images"
+if [ -d "$IMGDIR" ] && ls "$IMGDIR"/*.png >/dev/null 2>&1; then
+  for png in "$IMGDIR"/*.png; do
+    name="$(basename "$png" .png)"
+    echo "== 转换图片 $name =="
+    # shellcheck disable=SC2086
+    python "$ROOT/tools/png-to-rgb565.py" "$png" "$ROOT/src/$SKETCH/img_$name" "${name}_rgb565" ${IMG_OPTS:-}
+  done
+fi
+
 echo "== 编译 $SKETCH =="
 "$CLI" --config-file "$CFG" compile \
   --fqbn "$FQBN" \
