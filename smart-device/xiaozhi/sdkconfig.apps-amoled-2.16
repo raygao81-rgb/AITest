@@ -1,0 +1,8 @@
+# smart-device: build the stock v2.6.0 firmware for Waveshare ESP32-S3-Touch-AMOLED-2.16 with the
+# mini apps (应用 / 音量 / WiFi) from main/boards/waveshare/esp32-s3-touch-amoled-2.16/apps/.
+# Passed to idf.py as an extra SDKCONFIG_DEFAULTS file by smart-device/tools/build-xiaozhi.ps1.
+# Same choices as the official release build for this board, so nvs (Wi-Fi, binding) and the
+# assets partition (emoji) stay compatible.
+CONFIG_USE_WECHAT_MESSAGE_STYLE=n
+CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_AMOLED_2_16=y
+CONFIG_LANGUAGE_EN_US=y

@@ -48,6 +48,23 @@ esptool --port COM3 -b 460800 write-flash 0 D:\AITest\smart-device\firmware-back
 - 还原前关掉其他串口监视器；若连不上，按住板上 **BOOT** 键重新插拔 USB 再松手。
 - 这是**整片覆盖**，会清掉此后写入的任何程序与设置，还原后回到备份当时的状态。
 
+## 2026-12-06 误删事故与恢复（如实记录）
+
+- **经过**：搭小智编译环境时执行了 `rm -rf tmp_font/..`，本意是删一个临时目录，实际把整个 `D:\AITest\smart-device` 删了
+  （包括 `firmware-backup/` 里全部备份、`xiaozhi/` 源码、`tools/` 里当天写的脚本）。
+- **恢复**：
+  - git 跟踪的 44 个文件：`git checkout -- smart-device` 原样恢复。
+  - 没进版本库的 `firmware-backup/`（7 个文件，约 35MB）：板子上的数据已经不存在（出厂固件早被擦掉），
+    只能从硬盘上找回——自写了只读的 NTFS MFT 恢复脚本，直接解析 D 盘的 MFT 记录和数据簇链，7 个文件全部原样找回。
+    脚本留在 `tools/ntfs-recover/`（`recover_tree.py` 入口，管理员运行，源卷只读，输出到另一块盘）。
+  - `xiaozhi/` 源码重新下载，字体生成器等脚本重写。
+- **校验结果**（恢复后逐个核对）：
+  - `merged-binary.bin` 与 release 压缩包里的合并镜像逐字节一致；
+  - `assets-onboard-backup-20261206-134537.bin` 与官方镜像的资源分区（0x800000 起）0 差异；
+  - release 压缩包完整；出厂整片镜像头部和内部字符串正常；nvs 备份的页头正常。
+- **额外副本**：整个 `firmware-backup/` 另存了一份到 `D:\esp\backups\smart-device-firmware-backup-20261206\`。
+- **规矩**（已记入长期备忘）：删除只用绝对路径、删前先 `ls` 确认；禁止任何带 `..` 的 `rm -rf`。
+
 ## 参考（均已联网核对）
 
 - esptool 官方 `read-flash 0 ALL` / `write-flash`：https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/basic-commands.html
