@@ -19,10 +19,19 @@
 **没有插内存卡，不影响连接。** 微雪官方文档写明「Micro SD 卡非必需，仅 SD 卡示例需要」。
 内存卡只影响「播放卡里的视频 / 音乐」这类功能，不影响电脑识别、烧程序、亮屏、触摸。
 
+**现在的进展（2026-12-06）**：出厂预装的一堆演示应用已经全部清空，板子里现在只有我们自己写的程序。
+第一个程序 `01_HelloWorld` 已烧进去并在运行：屏幕上先是红色一行 `Hello World!`，随后满屏随机位置、随机颜色地蹦字。
+开发工具用的是 **Arduino**，全部装在 `D:\Arduino`（没占 C 盘），详见 `docs/arduino-setup.md`。
+
 ## 目录
 
-- `src/` —— 以后程序都放这里
+- `src/` —— 程序都放这里，一个程序一个文件夹（如 `src/01_HelloWorld`）
+- `tools/build-and-flash.sh` —— 一条命令编译并烧写
+- `docs/arduino-setup.md` —— Arduino 环境说明：装了什么、在哪、怎么用、踩过的坑
 - `docs/connection-notes.md` —— 连接排错记录和官方链接
+- `docs/backup-notes.md` —— 出厂固件备份记录和一键还原方法
+- `docs/erase-record.md` —— 清空预装应用的执行记录
+- `firmware-backup/` —— 出厂固件备份文件（16MB，只留本地，不进版本库，**别删**）
 - `.gitignore` —— 挡掉编译产生的临时文件
 
 ## 以后怎么用
