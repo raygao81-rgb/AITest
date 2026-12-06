@@ -11,6 +11,7 @@ bool touch_ok = false;
 bool homePressed = false;
 bool uiMuted = false;
 static uint32_t lastFlushMs = 0;
+static uint32_t lastDrawMs = 0;
 
 bool uiInit() {
   // I2C：触摸屏和音频编解码器共用一条总线
@@ -22,6 +23,8 @@ bool uiInit() {
     touch.setSwapXY(true);
     touch.setMirrorXY(true, false);
     Serial.printf("[TOUCH] ok model=%s\n", touch.getModelName());
+    // 这条总线上还有音频编解码器 ES8311，两者都支持 400kHz；默认的 100kHz 让每次读触摸都偏慢
+    Wire.setClock(400000);
   } else {
     Serial.println("[TOUCH] touch is not online");
   }
@@ -42,10 +45,41 @@ void flushUi() {
 }
 
 uint32_t lastFlushTime() { return lastFlushMs; }
+uint32_t lastDrawTime() { return lastDrawMs; }
+
+// 把画布里的一小块推到屏幕上。CO5300 的刷新窗口要求横向偶数对齐，否则会缺笔画。
+void flushUiRect(const UiRect &r) {
+  int x0 = constrain(r.x, 0, W), y0 = constrain(r.y, 0, H);
+  int x1 = constrain(r.x + r.w, 0, W), y1 = constrain(r.y + r.h, 0, H);
+  x0 &= ~1;
+  y0 &= ~1;
+  x1 = (x1 + 1) & ~1;
+  y1 = (y1 + 1) & ~1;
+  if (x1 <= x0 || y1 <= y0) return;
+  uint16_t *fb = canvas->getFramebuffer();
+  gfx->draw16bitRGBBitmap(x0, y0, fb + (int32_t)y0 * W + x0, x1 - x0, y1 - y0);
+}
+
+void noteTiming(uint32_t drawMs, uint32_t flushMs) {
+  lastDrawMs = drawMs;
+  lastFlushMs = flushMs;
+}
+
+void redrawRects(const UiRect *rs, int n) {
+  if (uiMuted || current == NULL) return;
+  uint32_t t0 = millis();
+  current->draw();
+  lastDrawMs = millis() - t0;
+  t0 = millis();
+  for (int i = 0; i < n; i++) flushUiRect(rs[i]);
+  lastFlushMs = millis() - t0;
+}
 
 void redraw() {
   if (uiMuted || current == NULL) return;
+  uint32_t t0 = millis();
   current->draw();
+  lastDrawMs = millis() - t0;
   flushUi();
 }
 

@@ -38,7 +38,19 @@ extern bool uiMuted;      // true 时不刷新屏幕（自检时用，省时间�
 bool uiInit();            // 触摸 + 屏幕初始化，返回屏幕是否正常
 void flushUi();           // 把画布推到屏幕上
 uint32_t lastFlushTime(); // 上一次刷新用了多少毫秒
+uint32_t lastDrawTime();  // 上一次重画（不含刷新）用了多少毫秒
 void redraw();            // 当前应用整体重画一遍并刷新
+
+// 屏幕上一块矩形区域
+struct UiRect {
+  int x, y, w, h;
+};
+// 当前应用整体重画一遍，但只把这几块推到屏幕上（整屏刷新约 60 毫秒，打字时只用它刷新变了的键和输入框）
+void redrawRects(const UiRect *rs, int n);
+// 只把画布里的一小块推到屏幕上（内容要由调用方先画好）
+void flushUiRect(const UiRect &r);
+// 应用自己做了局部重画 + 刷新后，把耗时记下来（? 和 bench 命令会显示）
+void noteTiming(uint32_t drawMs, uint32_t flushMs);
 
 bool inCircle(int x, int y, int cx, int cy, int r);
 

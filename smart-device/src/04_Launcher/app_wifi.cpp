@@ -211,6 +211,15 @@ void WifiApp::collectScan(int n) {
   clampScroll();
   Serial.printf("[WIFI] scan done found=%d kept=%d\n", n, netCount);
   printNets();
+  // 扫到 0 个：多半是 WiFi 芯片正在重连旧网络、没空扫描（串口会有 "sta is connecting" 报错）。
+  // 稍后自动重扫，最多两次。
+  if (n <= 0 && scanRetries < 2 && view == V_LIST) {
+    scanRetries++;
+    scanAgainAt = millis() + 2500;
+    Serial.println("[WIFI] empty scan, will retry");
+  } else {
+    scanRetries = 0;
+  }
   // 记住了网络但当前没连上：悄悄连一次
   if (!savedSsid.isEmpty() && WiFi.status() != WL_CONNECTED && !autoConn) {
     WiFi.begin(savedSsid.c_str(), savedPass.c_str());
@@ -334,6 +343,14 @@ void WifiApp::tick() {
   uint32_t now = millis();
   wl_status_t st = WiFi.status();
 
+  if (!scanning && scanAgainAt && (int32_t)(now - scanAgainAt) >= 0) {
+    if (autoConn || cstate == C_CONNECTING) scanAgainAt = now + 1500;  // 还在连接中，等它连完再扫
+    else {
+      scanAgainAt = 0;
+      if (view == V_LIST) startScan();
+    }
+  }
+
   if (cstate == C_CONNECTING) {
     if (st == WL_CONNECTED) onConnected();
     else if (st == WL_CONNECT_FAILED || now - cStart > CONNECT_TIMEOUT_MS) onConnectFailed();
@@ -363,7 +380,7 @@ void WifiApp::tick() {
     bool on = (now / 530) & 1;  // 输入框光标闪烁
     if (on != blinkOn) {
       blinkOn = on;
-      redraw();
+      redrawKeysHot(-1, -1);  // 光标只在输入框里闪，只重画输入框那一块
     }
   }
 }
@@ -446,34 +463,36 @@ void WifiApp::drawField(int x0, int y0, int x1, int y1, const String &text, bool
   if (active && blinkOn) canvas->fillRect(cursorX, cy - 13, 2, 26, C_ACCENT);
 }
 
+void WifiApp::drawKey(int r, int i) {
+  int y = rowY(r);
+  const Key &k = gKeys[layer][r][i];
+  bool pr = (pressedR == r && pressedI == i);
+  uint16_t bg = C_BTN;
+  if (k.act == K_OK) bg = C_ACCENT;
+  else if (k.act == K_SHIFT && shift) bg = C_BTN_DOWN;
+  else if (pr) bg = C_BTN_DOWN;
+  canvas->fillRoundRect(k.x, y, k.w, KEY_H, 10, bg);
+  int cx = k.x + k.w / 2, cy = y + KEY_H / 2;
+  uint16_t ink = (k.act == K_OK) ? RGB565_BLACK : C_TEXT;
+  switch (k.act) {
+    case K_CHAR: {
+      if (k.ch == ' ') drawTextCentered(&ui16, "空格", cx, cy, C_DIM);
+      else {
+        char lab[2] = {keyChar(k, layer == 0 && shift), 0};
+        drawTextCentered(&ui22, lab, cx, cy, ink);
+      }
+      break;
+    }
+    case K_SHIFT: drawShiftIcon(cx, cy, shift ? RGB565_BLACK : C_TEXT); break;
+    case K_BS: drawBsIcon(cx, cy, C_TEXT, bg); break;
+    case K_ALT: drawTextCentered(&ui16, altLabel(layer), cx, cy, C_TEXT); break;
+    case K_OK: drawTextCentered(&ui16, "确定", cx, cy, ink); break;
+  }
+}
+
 void WifiApp::drawKeyboard() {
   for (int r = 0; r < 4; r++) {
-    int y = rowY(r);
-    for (int i = 0; i < gKeyCount[layer][r]; i++) {
-      const Key &k = gKeys[layer][r][i];
-      bool pr = (pressedR == r && pressedI == i);
-      uint16_t bg = C_BTN;
-      if (k.act == K_OK) bg = C_ACCENT;
-      else if (k.act == K_SHIFT && shift) bg = C_BTN_DOWN;
-      else if (pr) bg = C_BTN_DOWN;
-      canvas->fillRoundRect(k.x, y, k.w, KEY_H, 10, bg);
-      int cx = k.x + k.w / 2, cy = y + KEY_H / 2;
-      uint16_t ink = (k.act == K_OK) ? RGB565_BLACK : C_TEXT;
-      switch (k.act) {
-        case K_CHAR: {
-          if (k.ch == ' ') drawTextCentered(&ui16, "空格", cx, cy, C_DIM);
-          else {
-            char lab[2] = {keyChar(k, layer == 0 && shift), 0};
-            drawTextCentered(&ui22, lab, cx, cy, ink);
-          }
-          break;
-        }
-        case K_SHIFT: drawShiftIcon(cx, cy, shift ? RGB565_BLACK : C_TEXT); break;
-        case K_BS: drawBsIcon(cx, cy, C_TEXT, bg); break;
-        case K_ALT: drawTextCentered(&ui16, altLabel(layer), cx, cy, C_TEXT); break;
-        case K_OK: drawTextCentered(&ui16, "确定", cx, cy, ink); break;
-      }
-    }
+    for (int i = 0; i < gKeyCount[layer][r]; i++) drawKey(r, i);
   }
 }
 
@@ -488,7 +507,57 @@ void WifiApp::drawEntry() {
   drawTextCentered(&ui16, showPass ? "隐藏" : "显示", (SHOW_X0 + SHOW_X1) / 2, (F_PASS_Y0 + F_PASS_Y1) / 2, C_TEXT);
 
   if (msg.length() > 0) drawTextLeft(&ui16, msg.c_str(), 24, MSG_CY, msgColor);
+  msgOnScreen = msg.length() > 0;
   drawKeyboard();
+}
+
+UiRect WifiApp::fieldsRect() {
+  return {F_X0 - 4, F_SSID_Y0 - 4, SHOW_X1 - F_X0 + 8, F_PASS_Y1 - F_SSID_Y0 + 8};
+}
+
+void WifiApp::redrawKeysHot(int pr, int pi) {
+  // 不整屏重画：画面上变了的只有输入框、提示行和这一个键，各自擦掉重画再推到屏幕上。
+  if (uiMuted) return;  // 自检时不刷屏
+  uint32_t t0 = millis();
+
+  UiRect fr = fieldsRect();  // 打进去的字、光标
+  canvas->fillRect(fr.x, fr.y, fr.w, fr.h, C_BG);
+  drawField(F_X0, F_SSID_Y0, 456, F_SSID_Y1, fieldSsid, false, !activeIsPass, "网络名称");
+  drawField(F_X0, F_PASS_Y0, F_X1, F_PASS_Y1, fieldPass, !showPass, activeIsPass, "密码");
+  canvas->fillRoundRect(SHOW_X0, F_PASS_Y0, SHOW_X1 - SHOW_X0, F_PASS_Y1 - F_PASS_Y0, 14, C_BTN);
+  drawTextCentered(&ui16, showPass ? "隐藏" : "显示", (SHOW_X0 + SHOW_X1) / 2, (F_PASS_Y0 + F_PASS_Y1) / 2, C_TEXT);
+
+  // 提示行：打字可能清掉"正在连接"之类的提示；屏幕上没有字也没新字时就不用动它
+  UiRect mr = {0, MSG_CY - 18, W, 36};
+  bool doMsg = msg.length() > 0 || msgOnScreen;
+  if (doMsg) {
+    canvas->fillRect(mr.x, mr.y, mr.w, mr.h, C_BG);
+    if (msg.length() > 0) drawTextLeft(&ui16, msg.c_str(), 24, MSG_CY, msgColor);
+    msgOnScreen = msg.length() > 0;
+  }
+
+  // 要重画的键：上一个按着的键（消高亮）和现在按着的键（加高亮），通常是同一个或其中一个为空
+  const int keys[4][2] = {{pr, pi}, {pressedR, pressedI}, {-1, -1}, {-1, -1}};
+  UiRect krs[2];
+  int nk = 0;
+  for (int c = 0; c < 4; c++) {
+    int r = keys[c][0], i = keys[c][1];
+    if (r < 0 || r > 3 || i < 0 || i >= gKeyCount[layer][r]) continue;
+    const Key &k = gKeys[layer][r][i];
+    UiRect kr = {k.x - 2, rowY(r) - 2, k.w + 4, KEY_H + 4};
+    bool dup = false;
+    for (int q = 0; q < nk; q++) if (krs[q].x == kr.x && krs[q].y == kr.y) dup = true;
+    if (dup) continue;
+    canvas->fillRect(kr.x, kr.y, kr.w, kr.h, C_BG);
+    drawKey(r, i);
+    krs[nk++] = kr;
+  }
+  uint32_t t1 = millis();
+
+  flushUiRect(fr);
+  if (doMsg) flushUiRect(mr);
+  for (int q = 0; q < nk; q++) flushUiRect(krs[q]);
+  noteTiming(t1 - t0, millis() - t1);
 }
 
 // ================= 键盘逻辑 =================
@@ -589,10 +658,14 @@ void WifiApp::touchDown(int x, int y) {
     for (int i = 0; i < gKeyCount[layer][r]; i++) {
       const Key &k = gKeys[layer][r][i];
       if (y >= y0 && y < y0 + KEY_H && x >= k.x && x < k.x + k.w) {
+        int pr = pressedR, pi = pressedI;
         pressedR = r;
         pressedI = i;
         applyKey(r, i);
-        redraw();
+        // 敲字符 / 退格：画面只有这个键和输入框变了，只刷新这两小块。
+        // 整屏刷新一次约 60 毫秒，按下和松开各一次，打字会明显发卡、手快还会丢键。
+        if (view == V_ENTRY && (k.act == K_CHAR || k.act == K_BS)) redrawKeysHot(pr, pi);
+        else redraw();  // 切层、大写、确定会改动整个键盘或提示，照旧整屏刷新
         return;
       }
     }
@@ -600,7 +673,7 @@ void WifiApp::touchDown(int x, int y) {
   if (inRect(x, y, F_X0, F_SSID_Y0, 456, F_SSID_Y1)) activeIsPass = false;
   else if (inRect(x, y, F_X0, F_PASS_Y0, F_X1, F_PASS_Y1)) activeIsPass = true;
   else if (inRect(x, y, SHOW_X0, F_PASS_Y0, SHOW_X1, F_PASS_Y1)) showPass = !showPass;
-  redraw();
+  redrawKeysHot(pressedR, pressedI);
 }
 
 void WifiApp::touchMove(int x, int y) {
@@ -635,8 +708,10 @@ void WifiApp::touchUp() {
     backToList();
     return;
   }
+  int pr = pressedR, pi = pressedI;
   pressedR = pressedI = -1;
-  redraw();
+  if (view == V_ENTRY) redrawKeysHot(pr, pi);  // 松开：只有那个键的高亮要消掉
+  else redraw();
 }
 
 // ================= 串口命令 =================
@@ -661,6 +736,52 @@ void WifiApp::command(String line) {
   else if (line == "key alt") tapKey(3, 0);
   else if (line == "key space") tapKey(3, 2);
   else if (line == "key ok") tapKey(3, 4);
+  else if (line == "bench") {
+    // 实测敲一个键要多久（含按键高亮 + 输入框刷新，屏幕真的在刷）
+    if (view != V_ENTRY) { Serial.println("[BENCH] open the entry screen first: manual"); }
+    else {
+      fieldSsid = "";
+      activeIsPass = false;
+      const int N = 12;
+      uint32_t worst = 0, total = 0;
+      for (int i = 0; i < N; i++) {
+        uint32_t t0 = micros();
+        tapKey(1, 0);
+        uint32_t dt = micros() - t0;
+        if (dt > worst) worst = dt;
+        total += dt;
+      }
+      Serial.printf("[BENCH] %d key taps: avg %lu us, max %lu us, last draw %lums, last flush %lums\n", N,
+                    (unsigned long)(total / N), (unsigned long)worst, (unsigned long)lastDrawTime(),
+                    (unsigned long)lastFlushTime());
+
+      // 屏幕效果没人看得见时，用像素比对代替：局部重画后的画面 vs 整屏重画的结果。
+      // 两者的像素完全一致，说明局部刷新没留残影、没缺笔画。
+      uint16_t *fb = canvas->getFramebuffer();
+      uint16_t *snap = (uint16_t *)ps_malloc((size_t)W * H * 2);
+      if (!snap) {
+        Serial.println("[BENCH] no memory for pixel comparison");
+      } else {
+        const Key &k = gKeys[layer][1][0];
+        int kx = k.x + k.w / 2, ky = rowY(1) + KEY_H / 2;
+        const int states = 3;
+        const char *names[states] = {"after taps (no key held)", "while a key is held (highlighted)", "after release"};
+        int diffs[states];
+        for (int st = 0; st < states; st++) {
+          if (st == 1) touchDown(kx, ky);   // 按住
+          else if (st == 2) touchUp();       // 松开
+          memcpy(snap, fb, (size_t)W * H * 2);
+          draw();                            // 整屏重画到画布（不推到屏幕）
+          int diff = 0;
+          for (int i = 0; i < W * H; i++) diff += (snap[i] != fb[i]);
+          diffs[st] = diff;
+        }
+        for (int st = 0; st < states; st++)
+          Serial.printf("[BENCH] pixel compare %-34s : %d differing pixels\n", names[st], diffs[st]);
+        free(snap);
+      }
+    }
+  }
   else if (line == "fld ssid") { activeIsPass = false; redraw(); }
   else if (line == "fld pass") { activeIsPass = true; redraw(); }
   else if (line == "show") { showPass = true; redraw(); }

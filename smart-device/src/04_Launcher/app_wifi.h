@@ -49,6 +49,9 @@ class WifiApp : public App {
   void drawField(int x0, int y0, int x1, int y1, const String &text, bool masked,
                  bool active, const char *placeholder);
   void drawKeyboard();
+  void drawKey(int r, int i);                // 画一个键（含按下高亮）
+  static UiRect fieldsRect();               // 两个输入框 + 显示按钮所在的区域
+  void redrawKeysHot(int pr, int pi);       // 打字时的快速刷新：只推输入框和变了的一个键
   void printState();
 
   struct Net {
@@ -73,6 +76,8 @@ class WifiApp : public App {
   int dragY0 = 0, scroll0 = 0, btnDown = 0;
 
   bool scanning = false;
+  int scanRetries = 0;          // 连续扫到 0 个网络的次数（最多自动重扫 2 次）
+  uint32_t scanAgainAt = 0;     // 非零 = 到这个时间自动再扫一次
   CState cstate = C_IDLE;
   uint32_t cStart = 0, cDoneMs = 0;
   bool autoConn = false;
@@ -90,6 +95,7 @@ class WifiApp : public App {
   bool blinkOn = true;
   int pressedR = -1, pressedI = -1;
   bool backPressed = false;
+  bool msgOnScreen = false;    // 提示行此刻屏幕上有没有字（决定要不要擦）
 
   // 断电记忆
   bool prefsOk = false;
