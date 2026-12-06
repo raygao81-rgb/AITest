@@ -57,6 +57,24 @@ cd /d/AITest/smart-device/firmware-backup/xiaozhi-v2.6.0
 
 注意：每次整片擦除都会清掉板子里存的 Wi-Fi 和绑定信息，换回小智后要重新配网、重新激活。
 
+## 把小智的表情图换成卡通狗（不用重烧固件）
+
+小智屏幕中间那张"脸"是资源包（`assets` 分区，偏移 `0x800000`、8MB）里的 21 张表情图，和固件、Wi-Fi、绑定分开存放。
+只换资源包即可，板子不会丢配网和绑定。
+
+已做好的狗头资源包：`firmware-backup/xiaozhi-v2.6.0/assets-dog-320.bin`（320×320 圆角卡片，保留「AI生成」标识；21 种情绪全部指向同一张图）。
+
+```bash
+cd D:/AITest/smart-device
+bash tools/xiaozhi-assets/flash-assets.sh firmware-backup/xiaozhi-v2.6.0/assets-dog-320.bin COM3
+```
+
+脚本会先读分区表确认位置，再把板上现有资源备份成 `firmware-backup/xiaozhi-v2.6.0/assets-onboard-backup-<时间>.bin`，最后只写 `assets` 分区。
+
+- **换别的图片 / 换尺寸**：`python tools/xiaozhi-assets/make_dog_assets.py <源资源包> <图片.png> <输出.bin> 0x800000 <边长像素>`。源资源包用官方 `merged-binary.bin` 或任意一份 onboard 备份。原版表情只有 64×61，固件按原始像素显示、不缩放，所以边长别超过屏幕 480；320 已足够大且省内存。
+- **还原原版表情**：把备份写回去：`python -m esptool --port COM3 -b 460800 write-flash 0x800000 <备份文件>`。
+- 想让不同情绪显示不同的狗（开心、难过…），把多张图打包并在 `index.json` 的 `emoji_collection` 里分别指向即可，格式见 `tools/xiaozhi-assets/mmap_assets.py` 头部注释。
+
 ## 遇到问题
 
 | 现象 | 先查什么 |
